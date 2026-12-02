@@ -262,6 +262,11 @@ async function handleOrderInsert(data) {
       }
     };
 
+    const round2 = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Number(n.toFixed(2)) : 0;
+    };
+
     // Extraer y calcular Moneda y Tipo de Cambio globalmente para la función
     const rawCurrencyStr = String(
       getPath(data, 'Currency') ?? 
@@ -355,8 +360,9 @@ async function handleOrderInsert(data) {
         ? data.details 
         : (Array.isArray(data.OrdersDetails) ? data.OrdersDetails : []);
 
-      const totalAmountVal = Number(data.TotalAmount || 0);
-      const calculatedSubtotal = Number(data.SubTotalAmount || (totalAmountVal > 0 ? totalAmountVal / 1.16 : 0));
+      const rawTotalAmount = Number(data.TotalAmount || 0);
+      const totalAmountVal = round2(rawTotalAmount);
+      const calculatedSubtotal = round2(data.SubTotalAmount || (rawTotalAmount > 0 ? rawTotalAmount / 1.16 : 0));
 
       const rawContractorPct = getPath(data, 'ContractorPercentage')
         ?? getPath(data, 'details_promo.0.order.ContractorPercentage')
@@ -440,8 +446,11 @@ async function handleOrderInsert(data) {
               const realCol = detCols.find(c => c.toLowerCase() === erpCol.toLowerCase());
               if (!realCol || realCol === realFKCol || realCol === realPartidaCol) continue;
 
-              const val = def.field === 'OrderNumber' ? existingNoPedido : item[def.field];
+              let val = def.field === 'OrderNumber' ? existingNoPedido : item[def.field];
               if (val === undefined) continue;
+              if (['Price', 'PriceGross', 'SubTotalAmount'].includes(def.field) || ['costo_unitario', 'subtotal'].includes(realCol.toLowerCase())) {
+                val = round2(val);
+              }
               rowPairsMap.set(realCol, val);
             }
 
@@ -452,7 +461,7 @@ async function handleOrderInsert(data) {
             setIfColExists(rowPairsMap, detCols, 'Cant_Pedida', Number(item.QtyOrdered || item.Qty || 0));
             setIfColExists(rowPairsMap, detCols, 'Cant_Facturar', Number(item.QtyOrdered || item.Qty || 0));
             setIfColExists(rowPairsMap, detCols, 'Cant_Facturada', 0.0);
-            setIfColExists(rowPairsMap, detCols, 'Costo_Unitario', Number(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
+            setIfColExists(rowPairsMap, detCols, 'Costo_Unitario', round2(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
             setIfColExists(rowPairsMap, detCols, 'Fech_Captura', todayStr);
             setIfColExists(rowPairsMap, detCols, 'Hora_Captura', timeStr);
 
@@ -559,8 +568,11 @@ async function handleOrderInsert(data) {
                   const realCol = cotDetCols.find(c => c.toLowerCase() === erpCol.toLowerCase());
                   if (!realCol || realCol === realCotFKCol || realCol === realCotPartidaCol) continue;
 
-                  const val = def.field === 'OrderNumber' ? existingNoCotiza : item[def.field];
+                  let val = def.field === 'OrderNumber' ? existingNoCotiza : item[def.field];
                   if (val === undefined) continue;
+                  if (['Price', 'PriceGross', 'SubTotalAmount'].includes(def.field) || ['costo_unitario', 'subtotal'].includes(realCol.toLowerCase())) {
+                    val = round2(val);
+                  }
                   rowPairsMap.set(realCol, val);
                 }
 
@@ -571,7 +583,7 @@ async function handleOrderInsert(data) {
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Pedida', Number(item.QtyOrdered || item.Qty || 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturar', Number(item.QtyOrdered || item.Qty || 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturada', 0.0);
-                setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', Number(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
+                setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', round2(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Fech_Captura', todayStr);
                 setIfColExists(rowPairsMap, cotDetCols, 'Hora_Captura', timeStr);
 
@@ -754,9 +766,10 @@ async function handleOrderInsert(data) {
     const todayStr = new Date().toISOString().split('T')[0];
     const timeStr  = new Date().toTimeString().split(' ')[0];
 
-    const totalAmountVal = Number(data.TotalAmount || 0);
+    const rawTotalAmount = Number(data.TotalAmount || 0);
+    const totalAmountVal = round2(rawTotalAmount);
     const totalTaxVal    = Number(data.TotalTax || 0);
-    const calculatedSubtotal = Math.max(0, Number((totalAmountVal - totalTaxVal).toFixed(4)));
+    const calculatedSubtotal = Math.max(0, round2(rawTotalAmount - totalTaxVal));
 
     const rawCustomerNumber = String(
       customerNumber || 
@@ -913,8 +926,11 @@ async function handleOrderInsert(data) {
                   const realCol = cotDetCols.find(c => c.toLowerCase() === erpCol.toLowerCase());
                   if (!realCol || realCol === realCotFKCol || realCol === realCotPartidaCol) continue;
 
-                  const val = def.field === 'OrderNumber' ? (nextCotiza || orderNumber) : item[def.field];
+                  let val = def.field === 'OrderNumber' ? (nextCotiza || orderNumber) : item[def.field];
                   if (val === undefined) continue;
+                  if (['Price', 'PriceGross', 'SubTotalAmount'].includes(def.field) || ['costo_unitario', 'subtotal'].includes(realCol.toLowerCase())) {
+                    val = round2(val);
+                  }
                   rowPairsMap.set(realCol, val);
                 }
 
@@ -927,7 +943,7 @@ async function handleOrderInsert(data) {
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Pedida', Number(item.QtyOrdered || item.Qty || 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturar', Number(item.QtyOrdered || item.Qty || 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturada', 0.0);
-                setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', Number(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
+                setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', round2(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
                 setIfColExists(rowPairsMap, cotDetCols, 'Fech_Captura', todayStr);
                 setIfColExists(rowPairsMap, cotDetCols, 'Hora_Captura', timeStr);
                 setIfColExists(rowPairsMap, cotDetCols, 'PL_3', precioEspecialVal);
@@ -1126,8 +1142,11 @@ async function handleOrderInsert(data) {
                     const realCol = cotDetCols.find(c => c.toLowerCase() === erpCol.toLowerCase());
                     if (!realCol || realCol === realCotFKCol || realCol === realCotPartidaCol) continue;
 
-                    const val = def.field === 'OrderNumber' ? (nextCotiza || orderNumber) : item[def.field];
+                    let val = def.field === 'OrderNumber' ? (nextCotiza || orderNumber) : item[def.field];
                     if (val === undefined) continue;
+                    if (['Price', 'PriceGross', 'SubTotalAmount'].includes(def.field) || ['costo_unitario', 'subtotal'].includes(realCol.toLowerCase())) {
+                      val = round2(val);
+                    }
                     rowPairsMap.set(realCol, val);
                   }
 
@@ -1140,7 +1159,7 @@ async function handleOrderInsert(data) {
                   setIfColExists(rowPairsMap, cotDetCols, 'Cant_Pedida', Number(item.QtyOrdered || item.Qty || 0));
                   setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturar', Number(item.QtyOrdered || item.Qty || 0));
                   setIfColExists(rowPairsMap, cotDetCols, 'Cant_Facturada', 0.0);
-                  setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', Number(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
+                  setIfColExists(rowPairsMap, cotDetCols, 'Costo_Unitario', round2(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
                   setIfColExists(rowPairsMap, cotDetCols, 'Fech_Captura', todayStr);
                   setIfColExists(rowPairsMap, cotDetCols, 'Hora_Captura', timeStr);
                   setIfColExists(rowPairsMap, cotDetCols, 'PL_3', precioEspecialVal);
@@ -1270,7 +1289,7 @@ async function handleOrderInsert(data) {
               ProductId: r.Cve_Art || r.Cve_Articulo || r.Clave_Articulo,
               ProductCode: r.Cve_Art || r.Cve_Articulo || r.Clave_Articulo,
               QtyOrdered: r.Cant_Pedida || r.Cant_Facturar || 0,
-              Price: r.Costo_Unitario || 0,
+              Price: round2(r.Costo_Unitario || 0),
               Discount1: r.Descuento || 0
             }));
           }
@@ -1303,8 +1322,11 @@ async function handleOrderInsert(data) {
             const realCol = detCols.find(c => c.toLowerCase() === erpCol.toLowerCase());
             if (!realCol || realCol === realFKCol || realCol === realPartidaCol) continue;
 
-            const val = def.field === 'OrderNumber' ? (nextFolio || orderNumber) : item[def.field];
+            let val = def.field === 'OrderNumber' ? (nextFolio || orderNumber) : item[def.field];
             if (val === undefined) continue;
+            if (['Price', 'PriceGross', 'SubTotalAmount'].includes(def.field) || ['costo_unitario', 'subtotal'].includes(realCol.toLowerCase())) {
+              val = round2(val);
+            }
             rowPairsMap.set(realCol, val);
           }
 
@@ -1317,7 +1339,7 @@ async function handleOrderInsert(data) {
           setIfColExists(rowPairsMap, detCols, 'Cant_Pedida', Number(item.QtyOrdered || item.Qty || 0));
           setIfColExists(rowPairsMap, detCols, 'Cant_Facturar', Number(item.QtyOrdered || item.Qty || 0));
           setIfColExists(rowPairsMap, detCols, 'Cant_Facturada', 0.0);
-          setIfColExists(rowPairsMap, detCols, 'Costo_Unitario', Number(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
+          setIfColExists(rowPairsMap, detCols, 'Costo_Unitario', round2(item.PriceGross ?? item.Price ?? item.pricegross ?? 0));
           setIfColExists(rowPairsMap, detCols, 'Fech_Captura', todayStr);
           setIfColExists(rowPairsMap, detCols, 'Hora_Captura', timeStr);
           setIfColExists(rowPairsMap, detCols, 'PL_3', precioEspecialVal);
