@@ -55,7 +55,7 @@ const PS_FIELDS = [
   { field: 'CustomerClassificationId', type: 'number',    required: false, label: 'Clasificación de Cliente',   defaultErp: 'Clasificacion' },
 
   // ── Precios y Crédito ──
-  { field: 'PriceListId',             type: 'number',    required: false, label: 'ID Lista de Precios',         defaultErp: null },
+  { field: 'PriceListId',             type: 'number',    required: false, label: 'ID Lista de Precios',         defaultErp: null, fallbackValue: 3 },
   { field: 'PriceListNumber',         type: 'erpColumn', required: false, label: 'Número Lista de Precios',    defaultErp: null },
   { field: 'IsCredit',                type: 'boolean',   required: false, label: 'Tiene Crédito (CRE=1, CONT=0)', defaultErp: 'Condicion_Pago' },
   { field: 'CreditLimit',             type: 'numStr',    required: false, label: 'Límite de Crédito',          defaultErp: 'Limite_Credito' },
@@ -173,19 +173,19 @@ async function mapCliente(row) {
           continue;
         }
         if (type === 'boolean') {
-          payload[field] = 0;
+          payload[field] = def.fallbackValue !== undefined ? def.fallbackValue : 0;
         } else if (type === 'number') {
-          payload[field] = 0;
+          payload[field] = def.fallbackValue !== undefined ? def.fallbackValue : 0;
         } else if (type === 'numStr') {
-          payload[field] = '0';
+          payload[field] = def.fallbackValue !== undefined ? String(def.fallbackValue) : '0';
         } else {
-          payload[field] = null;
+          payload[field] = def.fallbackValue !== undefined ? def.fallbackValue : null;
         }
         continue;
       }
       const raw = row[erpCol] ?? '';
-      if (type === 'number')       payload[field] = parseFloat(raw) || 0;
-      else if (type === 'numStr')  payload[field] = String(parseFloat(raw) || 0);
+      if (type === 'number')       payload[field] = parseFloat(raw) || (def.fallbackValue !== undefined ? def.fallbackValue : 0);
+      else if (type === 'numStr')  payload[field] = String(parseFloat(raw) || (def.fallbackValue !== undefined ? def.fallbackValue : 0));
       else if (type === 'boolean') payload[field] = raw ? 1 : 0;
       else                          payload[field] = String(raw);
     }
