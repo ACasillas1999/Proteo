@@ -14,6 +14,7 @@ let _pollTimer      = null;
 let _heartbeatTimer = null;
 let _mappingTimer   = null;
 let _isPolling      = false;
+let _currentRunId   = 0;
 
 function buildKey(entidad, claveRegistro) {
   if (entidad === 'articulo') return { SKU: claveRegistro };
@@ -88,6 +89,7 @@ async function sendHeartbeat(lastPollId) {
 }
 
 const POLL_TIMEOUT_MS  = 120_000; // Guardián de seguridad: libera _isPolling si una vuelta tarda más de 120s
+const POLL_BATCH_SIZE  = 20;      // Lote por vuelta para actualizar progreso/heartbeat frecuentemente
 
 function getWebhookOperationTag(entidad, data) {
   if (entidad === 'articulo') return '[ACTUALIZACIÓN ARTÍCULO]';
@@ -108,6 +110,8 @@ function getWebhookOperationTag(entidad, data) {
 async function pollWebhooks() {
   if (_isPolling) return;
   _isPolling = true;
+  const runId = ++_currentRunId;
+  let timedOut = false;
 
   const centralUrl = process.env.CENTRAL_URL;
   const branchId   = parseInt(process.env.PS_BRANCH_ID);
@@ -115,28 +119,36 @@ async function pollWebhooks() {
 
   if (!centralUrl || !branchId) { _isPolling = false; return; }
 
-  // Guardián: si en 120s la vuelta no termina, liberar el lock para no congelar la descarga de webhooks
+  // Guardián: si en 120s la vuelta no termina, abortar el ciclo actual y liberar el lock sin duplicar corridas
   const safetyTimer = setTimeout(() => {
-    console.warn('[WEBHOOK POLLER] ⚠ Timeout de seguridad alcanzado (120s), liberando lock _isPolling.');
-    _isPolling = false;
+    console.warn('[WEBHOOK POLLER] ⚠ Timeout de seguridad alcanzado (120s), abortando ciclo y liberando lock _isPolling.');
+    timedOut = true;
+    if (_currentRunId === runId) _isPolling = false;
   }, POLL_TIMEOUT_MS);
+
+  let hasMore = false;
 
   try {
     const lastId = await getConfig('last_webhook_id', 0);
 
     const res = await axios.get(`${centralUrl}/api/webhooks/pending`, {
-      params:  { branch_id: branchId, after_id: lastId, limit: 100 },
+      params:  { branch_id: branchId, after_id: lastId, limit: POLL_BATCH_SIZE },
       headers: { Authorization: `Bearer ${token}` },
       timeout: 15_000,
     });
 
     const records = res.data?.data ?? [];
     let maxId = lastId;
+    let processedCount = 0;
 
     if (records.length > 0) {
       console.log(`[WEBHOOK POLLER] ${records.length} webhook(s) pendiente(s) para branch ${branchId}`);
 
       for (const rec of records) {
+        if (timedOut) {
+          console.warn(`[WEBHOOK POLLER] Ciclo #${runId} abortado por timeout en webhook #${rec.id}`);
+          break;
+        }
         const data = typeof rec.datos === 'string' ? JSON.parse(rec.datos) : rec.datos;
         const opTag = getWebhookOperationTag(rec.entidad, data);
         const displayKey = data?.OrderNumber || data?.SKU || data?.CustomerNumber || rec.clave_registro;
@@ -151,11 +163,17 @@ async function pollWebhooks() {
           console.error(`[WEBHOOK POLLER] Error procesando webhook #${rec.id}:`, err.message);
           await saveWebhookLog(rec.entidad, rec.clave_registro, data, 2, err.message);
         }
-        if (rec.id > maxId) maxId = rec.id;
+        if (rec.id > maxId) {
+          maxId = rec.id;
+          await setConfig('last_webhook_id', maxId);
+        }
+        processedCount++;
       }
 
-      await setConfig('last_webhook_id', maxId);
-      broadcast('webhook_poll', { fetched: records.length, lastId: maxId });
+      if (processedCount > 0) {
+        broadcast('webhook_poll', { fetched: processedCount, lastId: maxId });
+      }
+      hasMore = !timedOut && records.length === POLL_BATCH_SIZE;
     }
 
     await setConfig('last_poll_at', new Date().toISOString());
@@ -167,7 +185,12 @@ async function pollWebhooks() {
     console.error('[WEBHOOK POLLER] Error al contactar maestro:', err.message);
   } finally {
     clearTimeout(safetyTimer);
-    _isPolling = false;
+    if (_currentRunId === runId) _isPolling = false;
+  }
+
+  // Si hubo lote completo, continuar rápidamente con el siguiente lote sin esperar 30s
+  if (hasMore && _pollTimer) {
+    setTimeout(pollWebhooks, 1000);
   }
 }
 
