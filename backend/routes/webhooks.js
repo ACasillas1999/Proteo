@@ -64,6 +64,23 @@ router.post('/poll-now', async (_req, res) => {
   }
 });
 
+// GET /api/webhooks/latest-id — último ID de webhook para inicializar sucursales nuevas sin jalar historial viejo
+router.get('/latest-id', authenticateWebhook, async (req, res) => {
+  try {
+    const branchId = parseInt(req.query.branch_id);
+    if (!branchId) return res.status(400).json({ error: 'branch_id required' });
+
+    const [rows] = await localQuery(
+      'SELECT COALESCE(MAX(id), 0) AS latest_id FROM webhook_logs WHERE branch_id = ? OR branch_id IS NULL',
+      [branchId]
+    );
+    res.json({ ok: true, latest_id: Number(rows[0]?.latest_id || 0) });
+  } catch (err) {
+    console.error('[WEBHOOKS LATEST-ID] Error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/webhooks/pending — sucursales jalan sus webhooks pendientes
 router.get('/pending', authenticateWebhook, async (req, res) => {
   try {

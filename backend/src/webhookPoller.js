@@ -129,7 +129,24 @@ async function pollWebhooks() {
   let hasMore = false;
 
   try {
-    const lastId = await getConfig('last_webhook_id', 0);
+    let lastId = await getConfig('last_webhook_id', null);
+
+    // Primer arranque de una sucursal nueva: iniciar desde el último ID actual del Maestro
+    // para no descargar todo el historial viejo (usar INITIAL_WEBHOOK_SYNC=all en .env si se desea historial)
+    if (lastId === null) {
+      if (String(process.env.INITIAL_WEBHOOK_SYNC || '').toLowerCase() === 'all') {
+        lastId = 0;
+      } else {
+        const latestRes = await axios.get(`${centralUrl}/api/webhooks/latest-id`, {
+          params:  { branch_id: branchId },
+          headers: { Authorization: `Bearer ${token}` },
+          timeout: 10_000,
+        });
+        lastId = Number(latestRes.data?.latest_id || 0);
+        console.log(`[WEBHOOK POLLER] Primer arranque branch ${branchId}: last_webhook_id inicializado en #${lastId} (sin historial viejo)`);
+      }
+      await setConfig('last_webhook_id', lastId);
+    }
 
     const res = await axios.get(`${centralUrl}/api/webhooks/pending`, {
       params:  { branch_id: branchId, after_id: lastId, limit: POLL_BATCH_SIZE },
