@@ -106,7 +106,7 @@ export default function Configuracion() {
             <h3>Estado del Binlog</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {[
-                { label: 'Servidor',    val: `${import.meta.env.VITE_MYSQL_HOST || '192.168.60.42'}:3306` },
+                { label: 'Servidor',    val: binlog?.binlogHost || '—' },
                 { label: 'Conexión',    val: binlog?.binlog || '—' },
                 { label: 'Iniciado',    val: binlog?.startedAt ? new Date(binlog.startedAt).toLocaleString('es-MX') : '—' },
                 { label: 'Último evento', val: binlog?.lastEvent ? new Date(binlog.lastEvent).toLocaleString('es-MX') : '—' },
